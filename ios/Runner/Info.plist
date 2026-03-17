@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+<string>Necesitamos acceso a tu galería para añadir fotos a tu diario.</string>
+<key>NSCameraUsageDescription</key>
+<string>Necesitamos acceso a tu cámara para tomar fotos para tu diario.</string>
+<key>NSMicrophoneUsageDescription</key>
+<string>Necesitamos acceso al micrófono para grabar notas de voz.</string>
 </dict>
 </plist>
