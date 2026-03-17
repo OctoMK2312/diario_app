@@ -5,10 +5,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:record/record.dart';
 
-// WIDGETS IMPORTADOS
+// TUS PANTALLAS Y WIDGETS
+import 'package:diario_app/screens/map_picker_screen.dart';
 import 'package:diario_app/widgets/image_preview_widget.dart';
 import 'package:diario_app/widgets/entry_bottom_bar.dart';
 import 'package:diario_app/widgets/audio_player_widget.dart';
+import 'package:diario_app/widgets/location_display_widget.dart';
 
 class CreateEntryScreen extends StatefulWidget {
   const CreateEntryScreen({super.key, this.initialEntry});
@@ -26,13 +28,17 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
   late bool _isEditing;
   late String _currentMood;
 
+  // IMAGEN
   String? _imagePath;
   final ImagePicker _picker = ImagePicker();
 
-  // NUEVO: Variables para el audio
+  // AUDIO
   String? _audioPath;
   late final AudioRecorder _audioRecorder;
   bool _isRecording = false;
+
+  // UBICACIÓN
+  String? _locationAddress;
 
   final List<Map<String, String>> estadosDeAnimo = [
     {'emoji': '🤩', 'label': 'Genial'},
@@ -48,10 +54,12 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
     _isEditing = widget.initialEntry == null;
     _currentMood = widget.initialEntry?['mood'] ?? '😐';
 
+    // Cargar datos existentes si estamos editando
     _imagePath = widget.initialEntry?['imagePath'];
-    _audioPath = widget.initialEntry?['audioPath']; // Cargar ruta de audio
+    _audioPath = widget.initialEntry?['audioPath'];
+    _locationAddress = widget.initialEntry?['location'];
 
-    _audioRecorder = AudioRecorder(); // Inicializar grabadora
+    _audioRecorder = AudioRecorder();
 
     titleController = TextEditingController(
       text: widget.initialEntry?['title'] ?? '',
@@ -75,33 +83,28 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
   void dispose() {
     titleController.dispose();
     contentController.dispose();
-    _audioRecorder.dispose(); // Liberar recursos de grabadora
+    _audioRecorder.dispose();
     super.dispose();
   }
 
-  // --- NUEVA LÓGICA DE GRABACIÓN ---
+  // --- LÓGICA DE AUDIO ---
   Future<void> _toggleRecording() async {
     try {
       if (_isRecording) {
-        // DETENER GRABACIÓN
         final path = await _audioRecorder.stop();
         setState(() {
           _isRecording = false;
-          _audioPath = path; // Guardamos la ruta del audio generado
+          _audioPath = path;
         });
       } else {
-        // INICIAR GRABACIÓN
         if (await _audioRecorder.hasPermission()) {
           final Directory appDocsDir = await getApplicationDocumentsDirectory();
-          // Archivo único basado en el tiempo actual (.m4a es eficiente y compatible)
           String fileName =
               'audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
           final String targetPath = p.join(appDocsDir.path, fileName);
 
           await _audioRecorder.start(
-            const RecordConfig(
-              encoder: AudioEncoder.aacLc,
-            ), // Formato de alta calidad
+            const RecordConfig(encoder: AudioEncoder.aacLc),
             path: targetPath,
           );
 
@@ -127,6 +130,7 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
     }
   }
 
+  // --- LÓGICA DE IMAGEN ---
   Future<void> _pickAndSaveImage(ImageSource source) async {
     try {
       final XFile? image = await _picker.pickImage(
@@ -156,6 +160,21 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
     }
   }
 
+  // --- LÓGICA DE UBICACIÓN (GOOGLE MAPS) ---
+  Future<void> _openMapPicker() async {
+    final selectedLocation = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (context) => const MapPickerScreen()),
+    );
+
+    if (selectedLocation != null) {
+      setState(() {
+        _locationAddress = selectedLocation;
+      });
+    }
+  }
+
+  // --- LÓGICA DE GUARDADO ---
   Map<String, dynamic> _buildEntryData(String? mood) {
     return {
       'title': titleController.text.trim().isEmpty
@@ -165,7 +184,8 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
       'date': selectedDate.toIso8601String(),
       'mood': mood ?? _currentMood,
       'imagePath': _imagePath,
-      'audioPath': _audioPath, // NUEVO: Guardamos la ruta del audio en el Mapa
+      'audioPath': _audioPath,
+      'location': _locationAddress,
     };
   }
 
@@ -291,11 +311,13 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
 
     return PopScope(
       canPop: false,
-      onPopInvoked: (didPop) async {
+      onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
 
-        // Si estábamos grabando y le dimos atrás, debemos detener la grabación antes de salir.
+        // Detener grabación si le da atrás mientras graba
         if (_isRecording) await _toggleRecording();
+
+        if (!mounted) return;
 
         if (!_isEditing) {
           Navigator.pop(context);
@@ -304,6 +326,7 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
 
         final content = contentController.text.trim();
         if (content.isNotEmpty) {
+          // Auto-guardado
           Navigator.pop(context, _buildEntryData(null));
         } else {
           Navigator.pop(context);
@@ -360,6 +383,7 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
         body: _isEditing
             ? _buildEditMode(theme, colorScheme)
             : _buildReadOnlyMode(theme, colorScheme),
+
         floatingActionButton: _isEditing
             ? null
             : FloatingActionButton.extended(
@@ -367,12 +391,15 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Editar'),
               ),
+
         bottomNavigationBar: _isEditing
             ? EntryBottomBar(
                 onPickGallery: () => _pickAndSaveImage(ImageSource.gallery),
                 onPickCamera: () => _pickAndSaveImage(ImageSource.camera),
-                onToggleRecord: _toggleRecording, // PASAMOS LA FUNCIÓN
-                isRecording: _isRecording, // PASAMOS EL ESTADO
+                onToggleRecord: _toggleRecording,
+                isRecording: _isRecording,
+                onPickLocation: _openMapPicker,
+                isFetchingLocation: false,
                 onSave: () => _saveWithMoodAsk(colorScheme),
               )
             : null,
@@ -427,6 +454,15 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
           ),
           const SizedBox(height: 16),
 
+          // MOSTRAR UBICACIÓN
+          if (_locationAddress != null)
+            LocationDisplayWidget(
+              location: _locationAddress!,
+              isEditing: false,
+              onRemove: () {},
+            ),
+
+          // MOSTRAR IMAGEN
           if (_imagePath != null)
             ImagePreviewWidget(
               imagePath: _imagePath!,
@@ -434,7 +470,7 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
               onRemove: () {},
             ),
 
-          // NUEVO: MOSTRAR AUDIO SI EXISTE
+          // MOSTRAR AUDIO
           if (_audioPath != null)
             AudioPlayerWidget(
               audioPath: _audioPath!,
@@ -492,6 +528,17 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
             ),
           ),
 
+          // MOSTRAR UBICACIÓN
+          if (_locationAddress != null)
+            LocationDisplayWidget(
+              location: _locationAddress!,
+              isEditing: true,
+              onRemove: () {
+                setState(() => _locationAddress = null);
+              },
+            ),
+
+          // MOSTRAR IMAGEN
           if (_imagePath != null)
             ImagePreviewWidget(
               imagePath: _imagePath!,
@@ -501,7 +548,7 @@ class _CreateEntryScreenState extends State<CreateEntryScreen> {
               },
             ),
 
-          // NUEVO: MOSTRAR AUDIO EN MODO EDICIÓN
+          // MOSTRAR AUDIO
           if (_audioPath != null)
             AudioPlayerWidget(
               audioPath: _audioPath!,

@@ -72,5 +72,7 @@
 <string>Necesitamos acceso a tu cámara para tomar fotos para tu diario.</string>
 <key>NSMicrophoneUsageDescription</key>
 <string>Necesitamos acceso al micrófono para grabar notas de voz.</string>
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Necesitamos tu ubicación para guardarla en las entradas de tu diario.</string>
 </dict>
 </plist>
