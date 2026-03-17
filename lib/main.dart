@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:diario_app/screens/home_screen.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
-void main() {
-  runApp(const MainApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Hive.initFlutter();
+  await Hive.openBox('entries');
+  runApp(MainApp());
 }
 
 class MainApp extends StatelessWidget {
